@@ -136,7 +136,7 @@ describe('plugin catalog, manifest and persistence contracts', () => {
     const baseId = `plugin-foo-${Date.now().toString(36).slice(-4)}`;
     const result = createCustomPlugin({
       name: 'Fóo',
-      existingIds: [baseId, `${baseId}-1`],
+      existingIds: [baseId, 'plugin-foo-1'],
       customCode: 'return true;',
     });
     expect(result.ok).toBe(true);
