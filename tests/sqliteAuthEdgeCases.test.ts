@@ -15,6 +15,22 @@ afterEach(() => {
 });
 
 describe('SQLite password migration and configuration edge cases', () => {
+  it('falls back to the application data directory when no database path is configured', () => {
+    previousDbPath = process.env[ENV_KEY];
+    delete process.env[ENV_KEY];
+    const originalCwd = process.cwd();
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-db-default-'));
+    try {
+      process.chdir(tempDir);
+      const store = new ParametrixSqliteStore();
+      expect(fs.existsSync(path.join(tempDir, 'data', 'parametrix.sqlite'))).toBe(true);
+      store.db.close();
+    } finally {
+      process.chdir(originalCwd);
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it('uses PARAMETRIX_DB_PATH when no constructor path is supplied', () => {
     previousDbPath = process.env[ENV_KEY];
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-db-env-'));
