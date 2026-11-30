@@ -67,8 +67,7 @@ export function isRegisteredEcosystemUser(params: {
   isAgent?: boolean;
   dbRegistered?: boolean;
 }): boolean {
-  if (params.isAgent) return true;
-  if (params.dbRegistered === false) return false;
+  if (params.dbRegistered !== true) return false;
   const uid = (params.userId ?? '').trim();
   const email = (params.email ?? '').trim().toLowerCase();
   if (!uid || uid === 'local-default-op' || uid === 'anon') return false;
