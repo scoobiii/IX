@@ -620,8 +620,13 @@ export function executeQwenSimpleToolHarness(params: {
   let nextProject = currentProject;
   const actionsToApply: HarnessClientAction[] = [];
   const trajectory: HarnessTrajectoryStep[] = [];
+  let primaryToolName = '';
+  const recordTrajectory = (step: HarnessTrajectoryStep): void => {
+    if (trajectory.length === 1) primaryToolName = step.toolName;
+    trajectory.push(step);
+  };
 
-  trajectory.push({
+  recordTrajectory({
     stepIndex: 1,
     phase: 'CONTEXTO',
     toolName: 'harness_bind_layer_project',
@@ -692,7 +697,7 @@ export function executeQwenSimpleToolHarness(params: {
       layer: 'cad',
       targetTab: 'viewport',
     });
-    trajectory.push({
+    recordTrajectory({
       stepIndex: 2,
       phase: 'SIMPLETOOL',
       toolName: 'cad.boolean_fuse_blisk',
@@ -736,7 +741,7 @@ export function executeQwenSimpleToolHarness(params: {
       machineType: matchedProj.machineType,
       allowPresets: false,
     };
-    trajectory.push({
+    recordTrajectory({
       stepIndex: 2,
       phase: 'SIMPLETOOL',
       toolName: buildFnName,
@@ -768,7 +773,7 @@ export function executeQwenSimpleToolHarness(params: {
       layer: 'cad',
       targetTab: 'viewport',
     });
-    trajectory.push({
+    recordTrajectory({
       stepIndex: 2,
       phase: 'SIMPLETOOL',
       toolName: 'cad_build_part',
@@ -807,7 +812,7 @@ export function executeQwenSimpleToolHarness(params: {
       optimizeMass: wantsOpt,
       targetSf: 1.5,
     };
-    trajectory.push({
+    recordTrajectory({
       stepIndex: trajectory.length + 1,
       phase: 'KERNEL',
       toolName: 'cae_solve_fea',
@@ -847,7 +852,7 @@ export function executeQwenSimpleToolHarness(params: {
       restart: shouldRestart,
       postFormat: targetMachine === 'robot-6axis' ? 'kuka-krl' : 'fanuc-nc',
     };
-    trajectory.push({
+    recordTrajectory({
       stepIndex: trajectory.length + 1,
       phase: 'KERNEL',
       toolName: 'cam_dispatch_process',
@@ -914,7 +919,7 @@ export function executeQwenSimpleToolHarness(params: {
       taxRegime: taxRegime ?? params.context.taxRegime,
       recordOrder: shouldRecordOrder,
     };
-    trajectory.push({
+    recordTrajectory({
       stepIndex: trajectory.length + 1,
       phase: 'PROJETO_SYNC',
       toolName: 'erp_sync_pricing_crm',
@@ -951,7 +956,7 @@ export function executeQwenSimpleToolHarness(params: {
       layer: detectedAxisTool.targetLayer,
       projectId: nextProject.id,
     };
-    trajectory.push({
+    recordTrajectory({
       stepIndex: trajectory.length + 1,
       phase: 'SIMPLETOOL',
       toolName: 'harness_open_axis_tool',
@@ -964,7 +969,7 @@ export function executeQwenSimpleToolHarness(params: {
   }
 
   if (replyParts.length === 0) {
-    trajectory.push({
+    recordTrajectory({
       stepIndex: 2,
       phase: 'SIMPLETOOL',
       toolName: parsedDemand.explicitFn || selectedSchema.fnId,
@@ -982,7 +987,7 @@ export function executeQwenSimpleToolHarness(params: {
     );
   }
 
-  const effectiveFnId = parsedDemand.explicitFn || trajectory[1]?.toolName || selectedSchema.fnId;
+  const effectiveFnId = parsedDemand.explicitFn || primaryToolName;
   const qwenPacket = compileQwenDispatchPacket({
     protocol: activeProtocol,
     layer: activeLayer,
@@ -1004,7 +1009,7 @@ export function executeQwenSimpleToolHarness(params: {
     trajectoryCount: trajectory.length,
   });
 
-  trajectory.push({
+  recordTrajectory({
     stepIndex: trajectory.length + 1,
     phase: 'VUC_NOTARIO',
     toolName: 'vuc_seal_trajectory',
