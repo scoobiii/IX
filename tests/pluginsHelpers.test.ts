@@ -62,7 +62,7 @@ describe('plugin catalog and manifest helpers', () => {
       expect(explicit.plugin.category).toBe('Análise');
       expect(explicit.plugin.code).toBe('return 42;');
       expect(explicit.plugin.runtimeConfig).toMatchObject({
-        provider: 'nurbs-sandbox',
+        provider: 'custom-api',
         executionMode: 'gemini-native',
         endpointUrl: 'https://example.invalid/run',
         modelOrTarget: 'model-x',
@@ -78,7 +78,7 @@ describe('plugin catalog and manifest helpers', () => {
     expect(byCategory.ok).toBe(true);
     if (byCategory.ok) {
       expect(byCategory.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES.find((t) => t.category === 'BIM')?.code);
-      expect(byCategory.plugin.runtimeConfig?.endpointUrl).toBe('sandbox://nurbs-kernel');
+      expect(byCategory.plugin.runtimeConfig?.endpointUrl).toBe('http://127.0.0.1:8080/v1');
     }
 
     const fallback = createCustomPlugin({ name: '!!!', category: 'invalid' as never });
@@ -87,7 +87,7 @@ describe('plugin catalog and manifest helpers', () => {
       expect(fallback.plugin.id).toMatch(/^plugin-custom-/);
       expect(fallback.plugin.category).toBe('Geometria');
       expect(fallback.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES[0].code);
-      expect(fallback.plugin.runtimeConfig?.provider).toBe('nurbs-sandbox');
+      expect(fallback.plugin.runtimeConfig?.provider).toBe('custom-api');
     }
   });
 
