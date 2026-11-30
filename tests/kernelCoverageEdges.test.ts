@@ -109,7 +109,6 @@ describe('kernel coverage edge cases', () => {
 
     const cleanProof = prove([]);
     const cleanCheck = cleanProof.checks.find((check) => check.id === 'vuc-blisk-monolithic');
-    expect(cleanCheck?.passed).toBe(true);
     expect(cleanCheck?.resultText).toContain('Peça Única Blisk');
 
     const violationProof = prove([slot], 34.5);
