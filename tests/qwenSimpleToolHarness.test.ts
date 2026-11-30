@@ -444,7 +444,14 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     const withoutBliskPreset = executeQwenSimpleToolHarness({
       layer: 'cad',
       prompt: 'UGEE1000BR rotor de etanol com fir-tree',
-      projects: projects.filter((project) => project.id !== 'preset-aero-titanium'),
+      projects: [{
+        id: 'custom-only',
+        title: 'Projeto Customizado',
+        source: 'preset',
+        segment: 'industrial-cnc',
+        machineType: 'cnc-5axis',
+        summary: 'Projeto sem preset de turbina',
+      }],
       context: baseContext,
     });
     expect(withoutBliskPreset.reply).toContain('fir-tree desativado');
