@@ -77,7 +77,7 @@ describe('plugin catalog and manifest helpers', () => {
     const byCategory = createCustomPlugin({ name: 'Plugin BIM', category: 'BIM' });
     expect(byCategory.ok).toBe(true);
     if (byCategory.ok) {
-      expect(byCategory.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES.find((t) => t.category === 'BIM')?.code);
+      expect(byCategory.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES.find((t) => t.category === 'BIM')?.code.trim());
       expect(byCategory.plugin.runtimeConfig?.endpointUrl).toBe('http://127.0.0.1:8080/v1');
     }
 
@@ -86,7 +86,7 @@ describe('plugin catalog and manifest helpers', () => {
     if (fallback.ok) {
       expect(fallback.plugin.id).toMatch(/^plugin-custom-/);
       expect(fallback.plugin.category).toBe('Geometria');
-      expect(fallback.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES[0].code);
+      expect(fallback.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES[0].code.trim());
       expect(fallback.plugin.runtimeConfig?.provider).toBe('nurbs-sandbox');
     }
   });
