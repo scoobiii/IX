@@ -1880,7 +1880,18 @@ ${ragBlock}`;
     }
   };
 
-  wss.on('connection', (socket) => {
+  wss.on('connection', (socket, request) => {
+    const resolveSocketIdentity = () => {
+      const token = extractSessionTokenFromHeaders(
+        request.headers.authorization,
+        request.headers.cookie
+      );
+      const claims = token ? verifySessionToken(token) : null;
+      if (!claims) return null;
+      const identity = sqliteStore.getChatSenderIdentity(claims.userId);
+      if (!identity || identity.email.toLowerCase() !== claims.email.toLowerCase()) return null;
+      return identity;
+    };
     const wsClientId = `ws-${crypto.randomBytes(4).toString('hex')}`;
     wsAliveMap.set(socket, true);
     hermesRelay.registerClient(wsClientId, socket, false);
@@ -1928,14 +1939,23 @@ ${ragBlock}`;
         } else if (msg.type === 'mcp:rpc_response' && msg.payload) {
           hermesRelay.handleRpcResponse(msg.payload as unknown as BrowserMcpRpcResponsePayload);
         } else if (msg.type === 'chat:send' && msg.payload) {
-          const senderId = String(msg.payload.senderId || 'anon');
-          const senderEmail = typeof msg.payload.senderEmail === 'string' ? msg.payload.senderEmail : undefined;
-          const isAgent = Boolean(msg.payload.isAgent);
+          const identity = resolveSocketIdentity();
+          if (!identity) {
+            if (socket.readyState === WebSocket.OPEN) {
+              socket.send(JSON.stringify({
+                type: 'chat:error',
+                payload: { reason: 'Sessão autenticada obrigatória para enviar mensagens.', requiresAuth: true },
+              }));
+            }
+            return;
+          }
+          const senderId = identity.id;
+          const senderEmail = identity.email;
           const check = validatePublicChatMessage({
             senderId,
             senderEmail,
-            isAgent,
-            dbRegistered: sqliteStore.isRegisteredUser(senderId, senderEmail),
+            isAgent: false,
+            dbRegistered: true,
             room: String(msg.payload.room || 'geral'),
             content: String(msg.payload.content || ''),
           });
@@ -1955,9 +1975,9 @@ ${ragBlock}`;
             theme: check.room as PublicChatThemeId,
             senderId,
             senderEmail,
-            senderName: String(msg.payload.senderName || 'Engenheiro Cadastrado'),
-            senderRole: (msg.payload.senderRole as EcosystemRole) || 'client',
-            isAgent,
+            senderName: identity.displayName,
+            senderRole: identity.role,
+            isAgent: false,
             content: check.content,
             processUrl: typeof msg.payload.processUrl === 'string' ? msg.payload.processUrl : undefined,
             lat: typeof msg.payload.lat === 'number' ? msg.payload.lat : undefined,
@@ -1965,13 +1985,14 @@ ${ragBlock}`;
           });
           broadcastWs('chat:message', saved);
         } else if (msg.type === 'rtc:join' && msg.payload) {
-          const userId = String(msg.payload.userId || '');
-          const email = typeof msg.payload.email === 'string' ? msg.payload.email : undefined;
-          const allowed = isRegisteredEcosystemUser({
+          const identity = resolveSocketIdentity();
+          const userId = identity?.id ?? '';
+          const email = identity?.email;
+          const allowed = Boolean(identity) && isRegisteredEcosystemUser({
             userId,
             email,
             isAgent: false,
-            dbRegistered: sqliteStore.isRegisteredUser(userId, email),
+            dbRegistered: true,
           });
           if (!allowed) {
             if (socket.readyState === WebSocket.OPEN) {
@@ -1996,8 +2017,8 @@ ${ragBlock}`;
             socket,
             room,
             userId,
-            displayName: String(msg.payload.displayName || 'Usuário Parametrix'),
-            role: (msg.payload.role as EcosystemRole) || 'client',
+            displayName: identity!.displayName,
+            role: identity!.role,
             audioEnabled: Boolean(msg.payload.audioEnabled),
             videoEnabled: Boolean(msg.payload.videoEnabled),
             screenEnabled: Boolean(msg.payload.screenEnabled),
@@ -3978,18 +3999,22 @@ ${ragBlock}`;
       req.headers.cookie
     );
     const sessionClaims = reqSessionToken ? verifySessionToken(reqSessionToken) : null;
-    const senderId = String(sessionClaims?.userId || req.body?.senderId || 'anon');
-    const senderEmail =
-      sessionClaims?.email ||
-      (typeof req.body?.senderEmail === 'string' ? req.body.senderEmail : undefined);
-    const isAgent = Boolean(req.body?.isAgent);
+    const senderIdentity = sessionClaims
+      ? sqliteStore.getChatSenderIdentity(sessionClaims.userId)
+      : null;
+    if (!senderIdentity || senderIdentity.email.toLowerCase() !== sessionClaims?.email.toLowerCase()) {
+      return res.status(401).json({ error: 'Sessão autenticada obrigatória para enviar mensagens.', requiresAuth: true });
+    }
+    const senderId = senderIdentity.id;
+    const senderEmail = senderIdentity.email;
+    const isAgent = false;
     const offlineMode = Boolean(req.body?.offlineMode);
     const activeAgentId = typeof req.body?.activeAgentId === 'string' ? req.body.activeAgentId : 'gemini';
     const check = validatePublicChatMessage({
       senderId,
       senderEmail,
-      isAgent,
-      dbRegistered: Boolean(sessionClaims) || sqliteStore.isRegisteredUser(senderId, senderEmail),
+      isAgent: false,
+      dbRegistered: true,
       room: String(req.body?.room || req.body?.theme || 'geral'),
       content: String(req.body?.content || ''),
     });
@@ -4002,9 +4027,9 @@ ${ragBlock}`;
       theme: check.room,
       senderId,
       senderEmail,
-      senderName: String(req.body?.senderName || 'Operador Cadastrado'),
-      senderRole: (req.body?.senderRole as EcosystemRole) || 'client',
-      isAgent,
+      senderName: senderIdentity.displayName,
+      senderRole: senderIdentity.role,
+      isAgent: false,
       content: check.content,
       processUrl: typeof req.body?.processUrl === 'string' ? req.body.processUrl : undefined,
       lat: typeof req.body?.lat === 'number' ? req.body.lat : undefined,
