@@ -551,13 +551,6 @@ export function parsePluginManifestJson(
   const name = typeof obj.name === 'string' ? obj.name.trim() : '';
   const code = typeof obj.code === 'string' ? obj.code.trim() : '';
 
-  if (name.length < 2 || !code) {
-    return {
-      ok: false,
-      error: 'Manifesto incompleto: campos obrigatórios "name" e "code" ausentes.',
-    };
-  }
-
   const created = createCustomPlugin({
     name,
     category: normalizePluginCategory(obj.category),
@@ -576,7 +569,12 @@ export function parsePluginManifestJson(
     existingIds,
   });
 
-  if (!created.ok) return created;
+  if (!created.ok) {
+    return {
+      ok: false,
+      error: 'Manifesto incompleto: campos obrigatórios "name" e "code" ausentes.',
+    };
+  }
 
   return {
     ok: true,

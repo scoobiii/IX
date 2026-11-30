@@ -120,6 +120,20 @@ describe('nurbs kernel', () => {
     });
     const defaultMesh = tessellateNurbsSurface(flatSurface);
     expect(defaultMesh.bimElements.length).toBe(9);
+
+    const nonFiniteDensityMesh = tessellateNurbsSurface(flatSurface, 1, 1, 14, Number.NaN);
+    expect(nonFiniteDensityMesh.triangleCount).toBeGreaterThan(0);
+
+    const fallbackBliskSurface = buildNurbsSurfaceFromParams({
+      ...baseParams,
+      preset: 'impeller',
+      waveAmplitude: 0,
+      archHeight: 0,
+      uDivisions: 8,
+      vDivisions: 8,
+    });
+    const fallbackBliskMesh = tessellateNurbsSurface(fallbackBliskSurface, 1, 1, 14, 0.25);
+    expect(fallbackBliskMesh.triangleCount).toBeGreaterThan(0);
     const zeroRibs = generateBimWaffleElements(flatSurface, 0, 0, 12);
     expect(zeroRibs).toEqual([]);
 
@@ -519,6 +533,63 @@ describe('scoobiiiVuc kernel', () => {
       100
     );
     expect(unknownOp.removedVolumeCm3).toBe(0);
+
+    const bliskSlot = computeFeatureVolumeAndKt([ops[0]], 160, {
+      turbineArchitecture: 'blisk-lpbf',
+    });
+    expect(bliskSlot.removedVolumeCm3).toBe(0);
+    expect(bliskSlot.combinedKt).toBe(1);
+  });
+
+  it('validates explicit LPBF rotor twist and both monolithic slot-count outcomes', () => {
+    const lpbfParams: ParametricDesignParams = {
+      ...baseParams,
+      preset: 'impeller',
+      twistDeg: 22,
+      uDivisions: 12,
+      vDivisions: 12,
+    };
+    const profile = resolvePartEngineeringProfile({ preset: 'impeller' });
+    const surface = buildNurbsSurfaceFromParams(lpbfParams);
+    const mesh = tessellateNurbsSurface(surface, lpbfParams.ribCountU, lpbfParams.ribCountV, lpbfParams.ribHeightMm);
+    const fea = evaluateStructuralFea(surface, mesh, lpbfParams, 'titanium', baseFeaSettings, 'all', profile);
+    const baseProofInput = {
+      surface,
+      meshData: mesh,
+      designParams: lpbfParams,
+      materialFinish: 'titanium' as const,
+      feaSettings: baseFeaSettings,
+      feaResult: fea,
+      partProfile: profile,
+      turbineArchitecture: 'blisk-lpbf' as const,
+    };
+
+    const monolithic = computeScoobiiiVucProof({
+      ...baseProofInput,
+      rotorSpecs: { twistAngleDeg: 34.5 },
+      featureOps: [],
+    });
+    expect(monolithic.checks.some((check) => check.id === 'vuc-lpbf-overhang')).toBe(true);
+    expect(monolithic.checks.find((check) => check.id === 'vuc-blisk-monolithic')?.passed).toBe(true);
+
+    const slotViolation = computeScoobiiiVucProof({
+      ...baseProofInput,
+      rotorSpecs: {},
+      featureOps: [{
+        id: 'forbidden-slot',
+        kind: 'slot-cutout',
+        label: 'Fir-tree proibido',
+        targetComponentId: 'impeller',
+        point: [0, 0, 0],
+        normal: [0, 1, 0],
+        widthMm: 8,
+        lengthMm: 18,
+        diameterMm: 8,
+        depthMm: 4,
+        createdAt: '00:00:00',
+      }],
+    });
+    expect(slotViolation.checks.find((check) => check.id === 'vuc-blisk-monolithic')?.passed).toBe(false);
   });
 
   it('generates passing and failing SCOOBIII/VUC proofs and formats Markdown certificates', () => {

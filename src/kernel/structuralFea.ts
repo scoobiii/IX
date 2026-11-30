@@ -324,7 +324,21 @@ export function evaluateStructuralFea(
     ).toFixed(3)
   );
 
-  const shellMassKg = (meshData.volumeCm3 * spec.densityGcm3) / 1000;
+  // Open NURBS shells may have no enclosed mesh volume. Estimate their
+  // physical shell mass from area × wall thickness instead of the 20 g floor.
+  const enclosedVolumeCm3 =
+    Number.isFinite(meshData.volumeCm3) && meshData.volumeCm3 > 0.01
+      ? meshData.volumeCm3
+      : 0;
+  const shellAreaCm2 = Number.isFinite(meshData.surfaceAreaCm2)
+    ? Math.max(0, meshData.surfaceAreaCm2)
+    : 0;
+  const shellThicknessCm = Number.isFinite(params.thicknessMm)
+    ? Math.max(0, params.thicknessMm) / 10
+    : 0;
+  const physicalShellVolumeCm3 =
+    enclosedVolumeCm3 > 0 ? enclosedVolumeCm3 : shellAreaCm2 * shellThicknessCm;
+  const shellMassKg = (physicalShellVolumeCm3 * spec.densityGcm3) / 1000;
   const ribsMassKg =
     isolationTarget === 'shell'
       ? 0

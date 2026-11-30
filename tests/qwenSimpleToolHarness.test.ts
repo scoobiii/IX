@@ -413,6 +413,177 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     expect(jsonPacket.wireBytes).toBeGreaterThan(wirePacket.wireBytes);
   });
 
+  it('normalizes every supported axis alias and filters non-primitive explicit arguments', () => {
+    const aliases: Array<[string, 'cad' | 'cae' | 'cam' | 'erp']> = [
+      ['cad', 'cad'],
+      ['biblioteca', 'cad'],
+      ['library', 'cad'],
+      ['viewport', 'cad'],
+      ['cae', 'cae'],
+      ['lca', 'cae'],
+      ['fea', 'cae'],
+      ['frostbite', 'cae'],
+      ['cam', 'cam'],
+      ['robotica', 'cam'],
+      ['cnc', 'cam'],
+      ['erp', 'erp'],
+      ['chat', 'erp'],
+      ['public-chat', 'erp'],
+      ['ecosystem', 'erp'],
+    ];
+
+    for (const [axis, expected] of aliases) {
+      expect(parseHarnessDemandInput(JSON.stringify({ axis }), 'cad').effectiveLayer).toBe(expected);
+    }
+
+    const filteredArgs = parseHarnessDemandInput(JSON.stringify({
+      axis: 'cam',
+      args: {
+        label: 'valid',
+        quantity: 3,
+        enabled: true,
+        nested: { secret: 'ignored' },
+        values: ['ignored'],
+        empty: null,
+      },
+    }), 'cad');
+    expect(filteredArgs.explicitArgs).toEqual({
+      label: 'valid',
+      quantity: 3,
+      enabled: true,
+    });
+
+    expect(parseHarnessDemandInput(JSON.stringify({ axis: 'unknown' }), 'cae').effectiveLayer).toBe('cae');
+    expect(parseHarnessDemandInput(JSON.stringify({}), 'erp').effectiveLayer).toBe('erp');
+  });
+
+  it('resolve IDs de projeto explícitos ausentes e roteia o Blisk com e sem preset correspondente', () => {
+    const projects = listHarnessDynamicProjects([
+      { id: 'sqlite-orbita', name: 'Suporte Órbita Custom' },
+    ]);
+
+    const explicitMissing = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: JSON.stringify({
+        axis: 'cad',
+        projectId: 'id-que-nao-existe',
+        demand: 'abrir projeto orbita custom',
+      }),
+      projects,
+      context: baseContext,
+    });
+    expect(explicitMissing.activeProject.id).toBe('sqlite-orbita');
+
+    const withBliskPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol com fir-tree',
+      projects,
+      context: baseContext,
+    });
+    expect(withBliskPreset.reply).toContain('fir-tree desativado');
+    expect(withBliskPreset.actionsToApply).toContainEqual(
+      expect.objectContaining({ type: 'switch-project', presetId: 'preset-aero-titanium' }),
+    );
+
+    const withoutBliskPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol com fir-tree',
+      projects: [{
+        id: 'custom-only',
+        title: 'Projeto Customizado',
+        source: 'preset',
+        segment: 'industrial-cnc',
+        machineType: 'cnc-5axis',
+        summary: 'Projeto sem preset de turbina',
+      }],
+      context: baseContext,
+    });
+    expect(withoutBliskPreset.reply).toContain('fir-tree desativado');
+    expect(withoutBliskPreset.actionsToApply).not.toContainEqual(
+      expect.objectContaining({ type: 'switch-project' }),
+    );
+  });
+
+  it('parses layer, function, tool, prompt, command and query aliases', () => {
+    expect(parseHarnessDemandInput(JSON.stringify({ layer: 'cam', prompt: 'route by layer' }), 'cad'))
+      .toMatchObject({ effectiveLayer: 'cam', effectivePrompt: 'route by layer' });
+    expect(parseHarnessDemandInput(JSON.stringify({ fn: 'cad_inspect', demand: 'inspect' }), 'cad').explicitFn)
+      .toBe('cad_inspect');
+    expect(parseHarnessDemandInput(JSON.stringify({ tool: 'cad_build_part', prompt: 'build' }), 'cad').explicitFn)
+      .toBe('cad_build_part');
+    expect(parseHarnessDemandInput(JSON.stringify({ prompt: 'prompt fallback' }), 'cad').effectivePrompt)
+      .toBe('prompt fallback');
+    expect(parseHarnessDemandInput(JSON.stringify({ cmd: 'command fallback' }), 'cad').effectivePrompt)
+      .toBe('command fallback');
+    expect(parseHarnessDemandInput(JSON.stringify({ query: 'query fallback' }), 'cad').effectivePrompt)
+      .toBe('query fallback');
+  });
+
+  it('compiles fallback schemas for every layer and emits the empty-argument wire marker', () => {
+    for (const layer of ['cae', 'cam', 'erp', 'cad'] as const) {
+      const packet = compileQwenDispatchPacket({
+        protocol: 'simpletool-wire',
+        layer,
+        fnId: `unknown-tool-${layer}`,
+        projectId: 'project-test',
+        args: {},
+        context: baseContext,
+        demand: 'fallback schema',
+      });
+      expect(packet.axis).toBe(layer);
+      expect(packet.wirePayload).toContain('|none|');
+    }
+  });
+
+  it('selects the Blisk path for a quiet titanium project match and handles a missing Blisk preset', () => {
+    const projects = listHarnessDynamicProjects();
+    const aeroOnly = projects.filter((project) => project.id === 'preset-aero-titanium');
+    const quietTitanium = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'aero',
+      projects: aeroOnly,
+      context: baseContext,
+    });
+    expect(quietTitanium.reply).toContain('Blisk');
+    expect(quietTitanium.trajectory[1]?.toolName).toBe('cad.boolean_fuse_blisk');
+
+    const noPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol',
+      projects: [],
+      context: baseContext,
+    });
+    expect(noPreset.reply).toContain('Blisk');
+    expect(noPreset.actionsToApply).not.toContainEqual(
+      expect.objectContaining({ type: 'switch-project' }),
+    );
+  });
+
+  it('selects the build-part schema for an explicit generic CAD build request', () => {
+    const result = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'desenhar uma peça CAD flange',
+      projects: listHarnessDynamicProjects(),
+      context: baseContext,
+    });
+    expect(result.trajectory[1]?.toolName).toBe('cad_build_part');
+  });
+
+  it('switches to the target axis when an integrated tool belongs to another layer', () => {
+    const result = executeQwenSimpleToolHarness({
+      layer: 'cam',
+      prompt: 'abrir arquivos CAD',
+      projects: listHarnessDynamicProjects(),
+      context: baseContext,
+    });
+    expect(result.actionsToApply).toContainEqual({
+      type: 'switch-layer',
+      layer: 'cad',
+      targetTab: 'viewport',
+    });
+    expect(result.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'files' });
+  });
+
   it('concentra ferramentas soltas nos eixos principais via open-axis-tool a partir do Chat Harness', () => {
     const projects = listHarnessDynamicProjects();
 
@@ -449,5 +620,29 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
       context: baseContext,
     });
     expect(chatRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'public-chat' });
+
+    const pluginsRes = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'abrir plugins sdk',
+      projects,
+      context: baseContext,
+    });
+    expect(pluginsRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'plugins' });
+
+    const mediaNaturalRes = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'abrir media studio',
+      projects,
+      context: baseContext,
+    });
+    expect(mediaNaturalRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'media-studio' });
+
+    const mcpRes = executeQwenSimpleToolHarness({
+      layer: 'cam',
+      prompt: 'abrir ferramentas mcp',
+      projects,
+      context: baseContext,
+    });
+    expect(mcpRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'mcp' });
   });
 });
