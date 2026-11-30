@@ -62,7 +62,7 @@ describe('plugin catalog and manifest helpers', () => {
       expect(explicit.plugin.category).toBe('Análise');
       expect(explicit.plugin.code).toBe('return 42;');
       expect(explicit.plugin.runtimeConfig).toMatchObject({
-        provider: 'custom-api',
+        provider: 'gemini-native',
         executionMode: 'gemini-native',
         endpointUrl: 'https://example.invalid/run',
         modelOrTarget: 'model-x',
@@ -87,7 +87,7 @@ describe('plugin catalog and manifest helpers', () => {
       expect(fallback.plugin.id).toMatch(/^plugin-custom-/);
       expect(fallback.plugin.category).toBe('Geometria');
       expect(fallback.plugin.code).toBe(PLUGIN_STARTER_TEMPLATES[0].code);
-      expect(fallback.plugin.runtimeConfig?.provider).toBe('custom-api');
+      expect(fallback.plugin.runtimeConfig?.provider).toBe('nurbs-sandbox');
     }
   });
 
