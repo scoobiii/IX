@@ -413,6 +413,61 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     expect(jsonPacket.wireBytes).toBeGreaterThan(wirePacket.wireBytes);
   });
 
+  it('resolve IDs de projeto explícitos ausentes e roteia o Blisk com e sem preset correspondente', () => {
+    const projects = listHarnessDynamicProjects([
+      { id: 'sqlite-orbita', name: 'Suporte Órbita Custom' },
+    ]);
+
+    const explicitMissing = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: JSON.stringify({
+        axis: 'cad',
+        projectId: 'id-que-nao-existe',
+        demand: 'abrir projeto orbita custom',
+      }),
+      projects,
+      context: baseContext,
+    });
+    expect(explicitMissing.activeProject.id).toBe('sqlite-orbita');
+
+    const withBliskPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol com fir-tree',
+      projects,
+      context: baseContext,
+    });
+    expect(withBliskPreset.reply).toContain('fir-tree desativado');
+    expect(withBliskPreset.actionsToApply).toContainEqual(
+      expect.objectContaining({ type: 'switch-project', presetId: 'preset-aero-titanium' }),
+    );
+
+    const withoutBliskPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol com fir-tree',
+      projects: projects.filter((project) => project.id !== 'preset-aero-titanium'),
+      context: baseContext,
+    });
+    expect(withoutBliskPreset.reply).toContain('fir-tree desativado');
+    expect(withoutBliskPreset.actionsToApply).not.toContainEqual(
+      expect.objectContaining({ type: 'switch-project' }),
+    );
+  });
+
+  it('switches to the target axis when an integrated tool belongs to another layer', () => {
+    const result = executeQwenSimpleToolHarness({
+      layer: 'cam',
+      prompt: 'abrir arquivos CAD',
+      projects: listHarnessDynamicProjects(),
+      context: baseContext,
+    });
+    expect(result.actionsToApply).toContainEqual({
+      type: 'switch-layer',
+      layer: 'cad',
+      targetTab: 'viewport',
+    });
+    expect(result.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'files' });
+  });
+
   it('concentra ferramentas soltas nos eixos principais via open-axis-tool a partir do Chat Harness', () => {
     const projects = listHarnessDynamicProjects();
 
