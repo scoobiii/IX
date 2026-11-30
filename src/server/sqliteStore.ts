@@ -42,9 +42,17 @@ export interface SavedSqliteProject {
   updatedAt: string;
 }
 
-function hashPassword(raw: string): string {
-  const salt = 'parametrix_vuc_local_salt_v1';
+const LEGACY_PASSWORD_SALT = 'parametrix_vuc_local_salt_v1';
+
+function hashPassword(raw: string, salt: string): string {
   return crypto.scryptSync(raw, salt, 32).toString('hex');
+}
+
+function verifyPassword(raw: string, salt: string, expectedHash: string): boolean {
+  if (!salt || !expectedHash) return false;
+  const actual = Buffer.from(hashPassword(raw, salt), 'hex');
+  const expected = Buffer.from(expectedHash, 'hex');
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
 
 export class ParametrixSqliteStore {
@@ -62,6 +70,7 @@ export class ParametrixSqliteStore {
     this.db = new DatabaseSync(resolved);
     this.initSchema();
     this.seedIfEmpty();
+    this.seedDefaultUsers();
   }
 
   private initSchema(): void {
@@ -79,6 +88,7 @@ export class ParametrixSqliteStore {
         compute_share_pct REAL NOT NULL DEFAULT 20,
         agent_config_json TEXT NOT NULL,
         password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL DEFAULT '',
         session_token TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
@@ -216,6 +226,13 @@ export class ParametrixSqliteStore {
         created_at TEXT NOT NULL
       );
     `);
+
+    const userCols = (
+      this.db.prepare('PRAGMA table_info(users)').all() as { name: string }[]
+    ).map((c) => c.name);
+    if (!userCols.includes('password_salt')) {
+      this.db.exec("ALTER TABLE users ADD COLUMN password_salt TEXT NOT NULL DEFAULT ''");
+    }
 
     const remoteCols = (
       this.db.prepare('PRAGMA table_info(remote_machines)').all() as { name: string }[]
@@ -624,6 +641,42 @@ export class ParametrixSqliteStore {
     }
   }
 
+  private seedDefaultUsers(): void {
+    if (process.env.IX_DEMO_USERS_ENABLED !== 'true') return;
+
+    const defaults: {
+      email: string;
+      displayName: string;
+      role: EcosystemRole;
+      passwordEnv: string;
+    }[] = [
+      { email: 'cliente@ix.local', displayName: 'Cliente IX', role: 'client', passwordEnv: 'IX_DEMO_CLIENT_PASSWORD' },
+      { email: 'cam@ix.local', displayName: 'Provedor CAM IX', role: 'cam_provider', passwordEnv: 'IX_DEMO_CAM_PASSWORD' },
+      { email: 'logistica@ix.local', displayName: 'Logística IX', role: 'logistics', passwordEnv: 'IX_DEMO_LOGISTICS_PASSWORD' },
+      { email: 'fornecedor@ix.local', displayName: 'Fornecedor IX', role: 'supplier', passwordEnv: 'IX_DEMO_SUPPLIER_PASSWORD' },
+      { email: 'compute@ix.local', displayName: 'Nó Computacional IX', role: 'compute_node', passwordEnv: 'IX_DEMO_COMPUTE_PASSWORD' },
+    ];
+
+    for (const account of defaults) {
+      const exists = this.db.prepare('SELECT id FROM users WHERE email = ?').get(account.email);
+      if (exists) continue;
+      const password = process.env[account.passwordEnv];
+      if (!password || password.length < 12) {
+        throw new Error(
+          `Seed de usuários IX habilitado, mas ${account.passwordEnv} não foi definido com pelo menos 12 caracteres.`
+        );
+      }
+      this.loginOrRegister({
+        email: account.email,
+        displayName: account.displayName,
+        provider: 'proprietary',
+        role: account.role,
+        password,
+        offlineMode: true,
+      });
+    }
+  }
+
   public loginOrRegister(input: {
     email: string;
     displayName?: string;
@@ -647,12 +700,20 @@ export class ParametrixSqliteStore {
     const token = crypto.randomBytes(24).toString('hex');
 
     if (existing) {
-      if ((input.provider === 'proprietary' || input.provider === 'email') && input.password) {
-        const expectedHash = hashPassword(input.password);
-        const a = Buffer.from(String(existing.password_hash || ''), 'utf8');
-        const b = Buffer.from(expectedHash, 'utf8');
-        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-          throw new Error('Senha incorreta para a conta SQLite.');
+      if (input.provider === 'proprietary' || input.provider === 'email') {
+        const storedHash = String(existing.password_hash || '');
+        if (!input.password) {
+          throw new Error('Senha obrigatória para autenticação local SQLite.');
+        }
+        const storedSalt = String(existing.password_salt || '');
+        const valid = storedSalt
+          ? verifyPassword(input.password, storedSalt, storedHash)
+          : verifyPassword(input.password, LEGACY_PASSWORD_SALT, storedHash);
+        if (!valid) throw new Error('Senha incorreta para a conta SQLite.');
+        if (!storedSalt) {
+          const upgradedSalt = crypto.randomBytes(16).toString('hex');
+          this.db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?')
+            .run(hashPassword(input.password, upgradedSalt), upgradedSalt, String(existing.id));
         }
       }
       this.db
@@ -689,13 +750,14 @@ export class ParametrixSqliteStore {
       phone,
       address,
     });
-    const pwHash = hashPassword(input.password || `${input.provider}:${cleanEmail}`);
+    const passwordSalt = input.password ? crypto.randomBytes(16).toString('hex') : '';
+    const pwHash = input.password ? hashPassword(input.password, passwordSalt) : '';
     const now = new Date().toISOString();
 
     this.db
       .prepare(
-        `INSERT INTO users (id, email, display_name, auth_provider, role, handle_at, phone, address, compute_share_pct, agent_config_json, password_hash, session_token, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO users (id, email, display_name, auth_provider, role, handle_at, phone, address, compute_share_pct, agent_config_json, password_hash, password_salt, session_token, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -709,6 +771,7 @@ export class ParametrixSqliteStore {
         20,
         JSON.stringify(agentConfig),
         pwHash,
+        passwordSalt,
         token,
         now
       );
@@ -737,6 +800,25 @@ export class ParametrixSqliteStore {
       role,
       agentConfig
     );
+  }
+
+  public changePassword(userId: string, currentPassword: string, newPassword: string): void {
+    if (newPassword.length < 12) {
+      throw new Error('A nova senha deve ter pelo menos 12 caracteres.');
+    }
+    const row = this.db.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?')
+      .get(userId) as { password_hash?: string; password_salt?: string } | undefined;
+    if (!row) throw new Error('Usuário SQLite não encontrado.');
+    const storedHash = String(row.password_hash || '');
+    const storedSalt = String(row.password_salt || '');
+    const valid = storedSalt
+      ? verifyPassword(currentPassword, storedSalt, storedHash)
+      : verifyPassword(currentPassword, LEGACY_PASSWORD_SALT, storedHash);
+    if (!valid) throw new Error('Senha atual incorreta.');
+
+    const salt = crypto.randomBytes(16).toString('hex');
+    this.db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?')
+      .run(hashPassword(newPassword, salt), salt, userId);
   }
 
   public updateUserProfile(input: {
