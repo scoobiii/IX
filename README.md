@@ -4,6 +4,10 @@ Plataforma paramétrica full-stack para modelagem NURBS, análise estrutural FEA
 
 ---
 
+## Autenticação local e contas de demonstração
+
+Consulte [Usuários padrão do IX e rotação de senhas](docs/DEFAULT_USERS.md) para provisionar os cinco perfis locais com segredos por ambiente e alterar senhas pela sessão autenticada.
+
 ## Principais Capacidades Implementadas
 
 ### 1. Kernel Real de Importação Multi-Formato (`.STP` / `.STEP` / `.IPT` / `.3DM` / `.STL` / `.OBJ` / `.DXF` / `.SVG` / Imagem-para-CAD)
