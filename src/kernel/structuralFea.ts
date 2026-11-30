@@ -333,8 +333,8 @@ export function evaluateStructuralFea(
   const shellAreaCm2 = Number.isFinite(meshData.surfaceAreaCm2)
     ? Math.max(0, meshData.surfaceAreaCm2)
     : 0;
-  const shellThicknessCm = Number.isFinite(designParams.thicknessMm)
-    ? Math.max(0, designParams.thicknessMm) / 10
+  const shellThicknessCm = Number.isFinite(params.designParams.thicknessMm)
+    ? Math.max(0, params.designParams.thicknessMm) / 10
     : 0;
   const physicalShellVolumeCm3 =
     enclosedVolumeCm3 > 0 ? enclosedVolumeCm3 : shellAreaCm2 * shellThicknessCm;
