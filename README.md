@@ -6,7 +6,9 @@ Plataforma paramétrica full-stack para modelagem NURBS, análise estrutural FEA
 
 ## Autenticação local e contas de demonstração
 
-Consulte [Usuários padrão do IX e rotação de senhas](docs/DEFAULT_USERS.md) para provisionar os cinco perfis locais com segredos por ambiente e alterar senhas pela sessão autenticada.\n\nConsulte também [Arquitetura de chat NX1/NXN](docs/CHAT_NX1_NXN_ARCHITECTURE.md) para os contratos de conversa direta, grupos, agentes nativos/externos, identidade e telemetria de ferramentas.
+Consulte [Usuários padrão do IX e rotação de senhas](docs/DEFAULT_USERS.md) para provisionar os cinco perfis locais com segredos por ambiente e alterar senhas pela sessão autenticada.
+
+Consulte também [Arquitetura de chat NX1/NXN](docs/CHAT_NX1_NXN_ARCHITECTURE.md) para os contratos de conversa direta, grupos, agentes nativos/externos, identidade e telemetria de ferramentas.
 
 ## Principais Capacidades Implementadas
 
