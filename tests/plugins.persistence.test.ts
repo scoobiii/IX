@@ -67,6 +67,27 @@ describe('plugin catalog, manifest and persistence contracts', () => {
     });
   });
 
+  it('inherits a trusted runtime configuration from a selected official template', () => {
+    const result = createCustomPlugin({ name: 'GitHub Runtime', templateId: 'github-ci-tpl' });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.plugin.runtimeConfig).toMatchObject({
+      provider: 'github',
+      executionMode: 'server-api',
+      endpointUrl: 'https://github.com/scoobiii/parametrIX',
+      modelOrTarget: 'scoobiii/parametrIX',
+      serverEnvVar: 'GITHUB_TOKEN',
+      repoBranch: 'main',
+      useGpu: false,
+    });
+  });
+
+  it('uses the custom ID namespace when the display name has no slug characters', () => {
+    const result = createCustomPlugin({ name: '!!', customCode: 'return true;' });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.plugin.id).toMatch(/^plugin-custom-/);
+  });
+
   it('supports explicit runtime overrides and preserves intentionally empty environment variable names', () => {
     const result = createCustomPlugin({
       name: 'Custom Runtime',
@@ -123,8 +144,8 @@ describe('plugin catalog, manifest and persistence contracts', () => {
   });
 
   it('uses execution-mode-specific environment defaults when no override is supplied', () => {
-    const local = createCustomPlugin({ name: 'Local Fallback', executionMode: 'local' });
-    const gemini = createCustomPlugin({ name: 'Gemini Fallback', executionMode: 'gemini-native' });
+    const local = createCustomPlugin({ name: 'Local Fallback', templateId: 'curvature-audit', executionMode: 'local' });
+    const gemini = createCustomPlugin({ name: 'Gemini Fallback', templateId: 'curvature-audit', executionMode: 'gemini-native' });
     expect(local.ok && local.plugin.runtimeConfig?.serverEnvVar).toBe('');
     expect(gemini.ok && gemini.plugin.runtimeConfig?.serverEnvVar).toBe('GEMINI_API_KEY');
   });
