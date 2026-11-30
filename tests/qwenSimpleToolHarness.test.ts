@@ -480,7 +480,7 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
       effectiveLayer: 'cam',
       explicitProjectId: 'projeto-1',
       explicitFn: 'executar_fea',
-      effectivePrompt: '  analisar estrutura  ',
+      effectivePrompt: 'analisar estrutura',
       explicitArgs: { text: 'ok', count: 3, enabled: false },
       explicitAxisTool: 'mcp',
       preferredProtocol: 'simpletool-wire',
@@ -491,7 +491,7 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
       'erp'
     );
     expect(commandFallback.effectiveLayer).toBe('cad');
-    expect(commandFallback.effectivePrompt).toBe('  comando cmd  ');
+    expect(commandFallback.effectivePrompt).toBe('comando cmd');
 
     const queryFallback = parseHarnessDemandInput(
       JSON.stringify({ layer: 'public-chat', query: 'consulta' }),
