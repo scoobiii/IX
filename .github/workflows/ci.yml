@@ -18,8 +18,6 @@ concurrency:
 jobs:
   ci-gate:
     name: ci-gate
-    outputs:
-      code_changed: ${{ steps.change_scope.outputs.code_changed }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -28,32 +26,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # Documentation-only PRs must not be blocked by the codebase's 100% V8
-      # coverage gate. Fail closed: an empty diff or an unclassifiable event
-      # runs the full code pipeline.
-      - name: Classify change scope
-        id: change_scope
-        shell: bash
-        run: |
-          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" ]]; then
-            echo "code_changed=true" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
-
-          git fetch --no-tags origin "${GITHUB_BASE_REF}"
-          changed_files="$(git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD")"
-
-          if [[ -z "$changed_files" ]]; then
-            echo "No changed-file list available; running full CI (fail-closed)."
-            echo "code_changed=true" >> "${GITHUB_OUTPUT}"
-          elif printf '%s\n' "$changed_files" | grep -qEv '(^docs/|\.md$|^\.github/workflows/ci\.yml$)'; then
-            echo "Executable or configuration changes detected."
-            echo "code_changed=true" >> "${GITHUB_OUTPUT}"
-          else
-            echo "Documentation-only change detected."
-            echo "code_changed=false" >> "${GITHUB_OUTPUT}"
-          fi
 
       - name: Setup Node.js 24.12.0
         uses: actions/setup-node@v4
@@ -80,19 +52,15 @@ jobs:
         run: npm run lint
 
       - name: Unit & Kernel Tests (100% V8 Coverage Enforced)
-        if: steps.change_scope.outputs.code_changed == 'true'
         run: npm test -- --run --coverage --coverage.thresholds.lines=100 --coverage.thresholds.functions=100 --coverage.thresholds.branches=100 --coverage.thresholds.statements=100
 
       - name: CAD / IPT / STEP / LLM Briefing Audit Suite (26/26)
-        if: steps.change_scope.outputs.code_changed == 'true'
         run: npm run audit:cad
 
       - name: Production Bundle Build
-        if: steps.change_scope.outputs.code_changed == 'true'
         run: npm run build
 
       - name: Generate Formal VUC Proof (SHA-256 + Ed25519)
-        if: steps.change_scope.outputs.code_changed == 'true'
         run: npm run vuc:proof
 
       - name: Upload Coverage Artifact
@@ -103,7 +71,6 @@ jobs:
           path: coverage/
 
       - name: Upload Formal VUC Proof Artifact
-        if: steps.change_scope.outputs.code_changed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vuc-formal-proof
@@ -111,7 +78,6 @@ jobs:
 
   k6-contract:
     name: MCP / REST / WebSocket k6 Contract
-    if: needs.ci-gate.outputs.code_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: ci-gate
