@@ -120,6 +120,20 @@ describe('nurbs kernel', () => {
     });
     const defaultMesh = tessellateNurbsSurface(flatSurface);
     expect(defaultMesh.bimElements.length).toBe(9);
+
+    const nonFiniteDensityMesh = tessellateNurbsSurface(flatSurface, 1, 1, 14, Number.NaN);
+    expect(nonFiniteDensityMesh.triangleCount).toBeGreaterThan(0);
+
+    const fallbackBliskSurface = buildNurbsSurfaceFromParams({
+      ...baseParams,
+      preset: 'impeller',
+      waveAmplitude: 0,
+      archHeight: 0,
+      uDivisions: 8,
+      vDivisions: 8,
+    });
+    const fallbackBliskMesh = tessellateNurbsSurface(fallbackBliskSurface, 1, 1, 14, 0.25);
+    expect(fallbackBliskMesh.triangleCount).toBeGreaterThan(0);
     const zeroRibs = generateBimWaffleElements(flatSurface, 0, 0, 12);
     expect(zeroRibs).toEqual([]);
 
