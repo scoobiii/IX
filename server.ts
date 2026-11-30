@@ -2274,6 +2274,24 @@ ${ragBlock}`;
     });
   });
 
+  app.post('/api/auth/change-password', (req, res) => {
+    const token = extractSessionTokenFromHeaders(req.headers.authorization, req.headers.cookie);
+    const claims = token ? verifySessionToken(token) : null;
+    if (!claims) return res.status(401).json({ error: 'Sessão autenticada obrigatória.' });
+
+    const currentPassword = typeof req.body?.currentPassword === 'string' ? req.body.currentPassword : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Informe currentPassword e newPassword.' });
+    }
+    try {
+      sqliteStore.changePassword(claims.userId, currentPassword, newPassword);
+      return res.json({ ok: true, message: 'Senha alterada com sucesso.' });
+    } catch (err) {
+      return res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   app.post('/api/auth/logout', (_req, res) => {
     res.setHeader('Set-Cookie', buildClearSessionCookieHeader());
     return res.json({ ok: true });
