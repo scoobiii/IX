@@ -201,6 +201,11 @@ describe('SQLite password migration and configuration edge cases', () => {
     expect(() => store.changePassword(profile.id, 'incorrect-current-password', 'replacement-password-123'))
       .toThrow('Senha atual incorreta.');
 
+    store.db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?')
+      .run('', '', profile.id);
+    expect(() => store.changePassword(profile.id, 'current-password-123', 'replacement-password-123'))
+      .toThrow('Senha atual incorreta.');
+
     store.db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
