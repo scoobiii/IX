@@ -17,7 +17,13 @@ describe('publicChatSignaling kernel', () => {
     expect(PUBLIC_CHAT_THEMES.length).toBeGreaterThanOrEqual(6);
     expect(PUBLIC_CHAT_RULES.length).toBe(5);
 
-    expect(isRegisteredEcosystemUser({ isAgent: true })).toBe(true);
+    expect(isRegisteredEcosystemUser({ isAgent: true })).toBe(false);
+    expect(isRegisteredEcosystemUser({
+      isAgent: true,
+      userId: 'agent-1',
+      email: 'agent@ix.local',
+      dbRegistered: true,
+    })).toBe(true);
     expect(isRegisteredEcosystemUser({ userId: 'usr-1', email: 'a@b.com', dbRegistered: false })).toBe(
       false
     );
