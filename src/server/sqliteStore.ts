@@ -990,6 +990,28 @@ export class ParametrixSqliteStore {
     return { ...input, id, vucHash, updatedAt };
   }
 
+  public getChatSenderIdentity(userId: string): {
+    id: string;
+    email: string;
+    displayName: string;
+    role: EcosystemRole;
+  } | null {
+    const cleanId = userId.trim();
+    if (!cleanId) return null;
+    const row = this.db
+      .prepare('SELECT id, email, display_name, role FROM users WHERE id = ?')
+      .get(cleanId) as
+      | { id: string; email: string; display_name: string; role: string }
+      | undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      role: row.role as EcosystemRole,
+    };
+  }
+
   public isRegisteredUser(userId?: string, email?: string): boolean {
     const cleanId = (userId ?? '').trim();
     const cleanEmail = (email ?? '').trim().toLowerCase();
