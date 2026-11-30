@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ParametrixSqliteStore } from '../src/server/sqliteStore';
 
 const ENV_KEY = 'PARAMETRIX_DB_PATH';
@@ -18,15 +18,14 @@ describe('SQLite password migration and configuration edge cases', () => {
   it('falls back to the application data directory when no database path is configured', () => {
     previousDbPath = process.env[ENV_KEY];
     delete process.env[ENV_KEY];
-    const originalCwd = process.cwd();
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-db-default-'));
+    const cwdSpy = vi.spyOn(process, 'cwd').mockReturnValue(tempDir);
     try {
-      process.chdir(tempDir);
       const store = new ParametrixSqliteStore();
       expect(fs.existsSync(path.join(tempDir, 'data', 'parametrix.sqlite'))).toBe(true);
       store.db.close();
     } finally {
-      process.chdir(originalCwd);
+      cwdSpy.mockRestore();
       fs.rmSync(tempDir, { recursive: true, force: true });
     }
   });
