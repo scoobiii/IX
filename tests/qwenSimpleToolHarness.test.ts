@@ -413,6 +413,50 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     expect(jsonPacket.wireBytes).toBeGreaterThan(wirePacket.wireBytes);
   });
 
+  it('normalizes every supported axis alias and filters non-primitive explicit arguments', () => {
+    const aliases: Array<[string, 'cad' | 'cae' | 'cam' | 'erp']> = [
+      ['cad', 'cad'],
+      ['biblioteca', 'cad'],
+      ['library', 'cad'],
+      ['viewport', 'cad'],
+      ['cae', 'cae'],
+      ['lca', 'cae'],
+      ['fea', 'cae'],
+      ['frostbite', 'cae'],
+      ['cam', 'cam'],
+      ['robotica', 'cam'],
+      ['cnc', 'cam'],
+      ['erp', 'erp'],
+      ['chat', 'erp'],
+      ['public-chat', 'erp'],
+      ['ecosystem', 'erp'],
+    ];
+
+    for (const [axis, expected] of aliases) {
+      expect(parseHarnessDemandInput(JSON.stringify({ axis }), 'cad').effectiveLayer).toBe(expected);
+    }
+
+    const filteredArgs = parseHarnessDemandInput(JSON.stringify({
+      axis: 'cam',
+      args: {
+        label: 'valid',
+        quantity: 3,
+        enabled: true,
+        nested: { secret: 'ignored' },
+        values: ['ignored'],
+        empty: null,
+      },
+    }), 'cad');
+    expect(filteredArgs.explicitArgs).toEqual({
+      label: 'valid',
+      quantity: 3,
+      enabled: true,
+    });
+
+    expect(parseHarnessDemandInput(JSON.stringify({ axis: 'unknown' }), 'cae').effectiveLayer).toBe('cae');
+    expect(parseHarnessDemandInput(JSON.stringify({}), 'erp').effectiveLayer).toBe('erp');
+  });
+
   it('resolve IDs de projeto explícitos ausentes e roteia o Blisk com e sem preset correspondente', () => {
     const projects = listHarnessDynamicProjects([
       { id: 'sqlite-orbita', name: 'Suporte Órbita Custom' },
