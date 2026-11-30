@@ -171,6 +171,16 @@ describe('SQLite password migration and configuration edge cases', () => {
       crypto.scryptSync('legacy-password-123', upgraded.password_salt, 32).toString('hex'),
     );
     expect(upgraded.password_hash).not.toBe(legacyHash);
+
+    store.db.prepare('UPDATE users SET password_hash = ?, password_salt = ? WHERE id = ?')
+      .run(legacyHash, '', profile.id);
+    store.changePassword(profile.id, 'legacy-password-123', 'rotated-legacy-password-456');
+    const rotated = store.db.prepare('SELECT password_hash, password_salt FROM users WHERE id = ?')
+      .get(profile.id) as { password_hash: string; password_salt: string };
+    expect(rotated.password_salt).toMatch(/^[a-f0-9]{32}$/);
+    expect(rotated.password_hash).toBe(
+      crypto.scryptSync('rotated-legacy-password-456', rotated.password_salt, 32).toString('hex'),
+    );
     store.db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
