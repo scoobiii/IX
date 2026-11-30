@@ -100,5 +100,10 @@
     "type": "git",
     "url": "git+https://github.com/scoobiii/parametrIX.git"
   },
-  "homepage": "https://scoobiii.github.io/parametrIX/"
+  "homepage": "https://scoobiii.github.io/parametrIX/",
+  "overrides": {
+    "@firebase/firestore": {
+      "@grpc/grpc-js": "1.14.7"
+    }
+  }
 }
