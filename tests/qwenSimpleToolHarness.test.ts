@@ -563,7 +563,7 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
   it('covers dispatch schema fallbacks, empty arguments, truncation, and wire sanitization', () => {
     const args = {
       first: 'x'.repeat(60),
-      second: 'a|b;c\\nd',
+      second: 'a|b;c\nd',
       third: true,
       fourth: 4,
       fifth: 'five',
