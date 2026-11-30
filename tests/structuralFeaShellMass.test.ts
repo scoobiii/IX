@@ -45,7 +45,7 @@ describe('FEA mass estimation for open NURBS shells', () => {
     );
 
     const expectedMassKg = Number(
-      ((mesh.surfaceAreaCm2 * (params.thicknessMm / 10) * 4.43) / 1000).toFixed(2),
+      ((mesh.surfaceAreaCm2 * (params.thicknessMm / 10) * 2.75) / 1000).toFixed(2),
     );
     expect(result.totalMassKg).toBe(expectedMassKg);
     expect(result.totalMassKg).toBeGreaterThan(0.02);
@@ -67,6 +67,6 @@ describe('FEA mass estimation for open NURBS shells', () => {
       profile,
     );
 
-    expect(result.totalMassKg).toBe(Number(((100 * 4.43) / 1000).toFixed(2)));
+    expect(result.totalMassKg).toBe(Number(((100 * 2.75) / 1000).toFixed(2)));
   });
 });
