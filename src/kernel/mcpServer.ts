@@ -502,6 +502,25 @@ export interface McpRuntimeContext {
   onResetPartBaseline?: () => void;
 }
 
+export function assertMagicPenOperationAllowed(
+  kind: MagicPenOperationKind,
+  context: {
+    designPreset: ParametricDesignParams['preset'];
+    machineType: CamSettings['machineType'];
+    partName?: string;
+  }
+): void {
+  const isBliskContext =
+    context.designPreset === 'impeller' ||
+    context.machineType === 'powder-metal' ||
+    /(ugee1000br|blisk)/i.test(context.partName ?? '');
+  if (kind === 'slot-cutout' && isBliskContext) {
+    throw new Error(
+      'VUC_REJECT: Rasgos Fir-Tree (cad.apply_magic_pen_firtree) são proibidos na arquitetura Peça Única (Blisk) LPBF.'
+    );
+  }
+}
+
 export function executeMcpToolCall(
   toolName: string,
   args: Record<string, unknown>,
@@ -816,15 +835,11 @@ export function executeMcpToolCall(
       };
     } else if (toolName === 'cad_magic_pen_feature' || toolName === 'cad_magic_pen_operation') {
       const kind = String(args.kind ?? 'chamfer-fillet') as MagicPenOperationKind;
-      const isBliskContext =
-        ctx.designParams.preset === 'impeller' ||
-        ctx.camSettings.machineType === 'powder-metal' ||
-        /(ugee1000br|blisk)/i.test(ctx.partProfile?.partName ?? '');
-      if (kind === 'slot-cutout' && isBliskContext) {
-        throw new Error(
-          'VUC_REJECT: Rasgos Fir-Tree (cad.apply_magic_pen_firtree) são proibidos na arquitetura Peça Única (Blisk) LPBF.'
-        );
-      }
+      assertMagicPenOperationAllowed(kind, {
+        designPreset: ctx.designParams.preset,
+        machineType: ctx.camSettings.machineType,
+        partName: ctx.partProfile?.partName,
+      });
       const rawPt = Array.isArray(args.point) ? args.point.map(Number) : null;
       const rawNorm = Array.isArray(args.normal) ? args.normal.map(Number) : null;
       const bbox = ctx.meshData.boundingBox;
