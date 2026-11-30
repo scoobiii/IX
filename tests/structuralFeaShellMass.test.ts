@@ -51,6 +51,26 @@ describe('FEA mass estimation for open NURBS shells', () => {
     expect(result.totalMassKg).toBeGreaterThan(0.02);
   });
 
+  it('uses the conservative mass floor when area and thickness are non-finite', () => {
+    const surface = buildNurbsSurfaceFromParams(params);
+    const mesh = tessellateNurbsSurface(surface, params.ribCountU, params.ribCountV, params.ribHeightMm);
+    const invalidMesh = { ...mesh, volumeCm3: 0, surfaceAreaCm2: Number.NaN };
+    const invalidParams = { ...params, thicknessMm: Number.NaN };
+    const profile = resolvePartEngineeringProfile({ preset: 'shell' });
+
+    const result = evaluateStructuralFea(
+      surface,
+      invalidMesh,
+      invalidParams,
+      'titanium',
+      feaSettings,
+      'shell',
+      profile,
+    );
+
+    expect(result.totalMassKg).toBe(0.02);
+  });
+
   it('keeps enclosed solid volume authoritative when a valid mesh volume exists', () => {
     const surface = buildNurbsSurfaceFromParams(params);
     const mesh = tessellateNurbsSurface(surface, params.ribCountU, params.ribCountV, params.ribHeightMm);
