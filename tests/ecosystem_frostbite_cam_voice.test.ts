@@ -569,12 +569,13 @@ describe('ecosystemErpLogistics & ParametrixSqliteStore', () => {
     });
     expect(uRelogin.id).toBe(uProp.id);
 
-    const uReloginNoPass = store.loginOrRegister({
-      email: 'eng@parametrix.local',
-      provider: 'proprietary',
-      offlineMode: true,
-    });
-    expect(uReloginNoPass.id).toBe(uProp.id);
+    expect(() =>
+      store.loginOrRegister({
+        email: 'eng@parametrix.local',
+        provider: 'proprietary',
+        offlineMode: true,
+      })
+    ).toThrow('Senha obrigatória para autenticação local SQLite.');
 
     // Email provider password check + timingSafeEqual length mismatch / empty hash fallback
     const uEmailPass = store.loginOrRegister({
@@ -1016,5 +1017,77 @@ describe('ecosystemErpLogistics & ParametrixSqliteStore', () => {
     expect(defaultStore.listRemoteMachines()).toHaveLength(4);
     defaultStore.db.close();
     if (prevEnv !== undefined) process.env.PARAMETRIX_DB_PATH = prevEnv;
+  });
+
+  it('seeds configured IX demo users idempotently and rotates passwords with unique salts', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-demo-users-'));
+    const dbPath = path.join(tmpDir, 'ix.sqlite');
+    const envKeys = [
+      'IX_DEMO_USERS_ENABLED',
+      'IX_DEMO_CLIENT_PASSWORD',
+      'IX_DEMO_CAM_PASSWORD',
+      'IX_DEMO_LOGISTICS_PASSWORD',
+      'IX_DEMO_SUPPLIER_PASSWORD',
+      'IX_DEMO_COMPUTE_PASSWORD',
+    ] as const;
+    const previous = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+    const passwords = [
+      'Client-Demo-Password-2026!',
+      'Cam-Demo-Password-2026!!',
+      'Logistics-Demo-Password-26!',
+      'Supplier-Demo-Password-26!',
+      'Compute-Demo-Password-26!!',
+    ];
+    try {
+      process.env.IX_DEMO_USERS_ENABLED = 'true';
+      envKeys.slice(1).forEach((key, index) => {
+        process.env[key] = passwords[index];
+      });
+
+      const store = new ParametrixSqliteStore(dbPath);
+      const accounts = store.db.prepare(
+        "SELECT email, password_hash, password_salt FROM users WHERE email LIKE '%@ix.local' ORDER BY email"
+      ).all() as { email: string; password_hash: string; password_salt: string }[];
+      expect(accounts).toHaveLength(5);
+      expect(accounts.every((account) => account.password_hash.length === 64)).toBe(true);
+      expect(new Set(accounts.map((account) => account.password_salt)).size).toBe(5);
+
+      const client = store.loginOrRegister({
+        email: 'cliente@ix.local',
+        provider: 'proprietary',
+        password: passwords[0],
+      });
+      const replacement = 'New-Client-Password-2026!!';
+      store.changePassword(client.id, passwords[0], replacement);
+      expect(() =>
+        store.loginOrRegister({
+          email: 'cliente@ix.local',
+          provider: 'proprietary',
+          password: passwords[0],
+        })
+      ).toThrow('Senha incorreta para a conta SQLite.');
+      expect(
+        store.loginOrRegister({
+          email: 'cliente@ix.local',
+          provider: 'proprietary',
+          password: replacement,
+        }).id
+      ).toBe(client.id);
+      store.db.close();
+
+      const reopened = new ParametrixSqliteStore(dbPath);
+      const reopenedAccounts = reopened.db.prepare(
+        "SELECT id FROM users WHERE email LIKE '%@ix.local'"
+      ).all();
+      expect(reopenedAccounts).toHaveLength(5);
+      reopened.db.close();
+    } finally {
+      envKeys.forEach((key) => {
+        const value = previous[key];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });
