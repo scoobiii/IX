@@ -78,4 +78,28 @@ describe('SQLite password migration and configuration edge cases', () => {
     store.db.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
+  it('returns only the persisted chat identity for an existing account', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-chat-identity-'));
+    const store = new ParametrixSqliteStore(path.join(tempDir, 'identity.sqlite'));
+    const profile = store.loginOrRegister({
+      email: 'identity@ix.test',
+      displayName: 'Identity Owner',
+      provider: 'proprietary',
+      password: 'identity-password-123',
+      role: 'supplier',
+    });
+
+    expect(store.getChatSenderIdentity(profile.id)).toEqual({
+      id: profile.id,
+      email: 'identity@ix.test',
+      displayName: 'Identity Owner',
+      role: 'supplier',
+    });
+    expect(store.getChatSenderIdentity('')).toBeNull();
+    expect(store.getChatSenderIdentity('missing-user')).toBeNull();
+
+    store.db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
 });
