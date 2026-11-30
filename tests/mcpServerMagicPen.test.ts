@@ -30,7 +30,6 @@ describe('MCP Magic Pen manufacturing safety guard', () => {
     expect(() => assertMagicPenOperationAllowed('slot-cutout', {
       designPreset: 'shell',
       machineType: 'cnc-5axis',
-      partName: 'Mounting Bracket',
     })).not.toThrow();
   });
 
