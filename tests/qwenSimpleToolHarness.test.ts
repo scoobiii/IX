@@ -545,9 +545,7 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
       context: baseContext,
     });
     expect(quietTitanium.reply).toContain('Blisk');
-    expect(quietTitanium.actionsToApply).toContainEqual(
-      expect.objectContaining({ type: 'switch-project', presetId: 'preset-aero-titanium' }),
-    );
+    expect(quietTitanium.trajectory[1]?.toolName).toBe('cad.boolean_fuse_blisk');
 
     const noPreset = executeQwenSimpleToolHarness({
       layer: 'cad',
