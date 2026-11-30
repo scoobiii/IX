@@ -504,6 +504,73 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     );
   });
 
+  it('parses layer, function, tool, prompt, command and query aliases', () => {
+    expect(parseHarnessDemandInput(JSON.stringify({ layer: 'cam', prompt: 'route by layer' }), 'cad'))
+      .toMatchObject({ effectiveLayer: 'cam', effectivePrompt: 'route by layer' });
+    expect(parseHarnessDemandInput(JSON.stringify({ fn: 'cad_inspect', demand: 'inspect' }), 'cad').explicitFn)
+      .toBe('cad_inspect');
+    expect(parseHarnessDemandInput(JSON.stringify({ tool: 'cad_build_part', prompt: 'build' }), 'cad').explicitFn)
+      .toBe('cad_build_part');
+    expect(parseHarnessDemandInput(JSON.stringify({ prompt: 'prompt fallback' }), 'cad').effectivePrompt)
+      .toBe('prompt fallback');
+    expect(parseHarnessDemandInput(JSON.stringify({ cmd: 'command fallback' }), 'cad').effectivePrompt)
+      .toBe('command fallback');
+    expect(parseHarnessDemandInput(JSON.stringify({ query: 'query fallback' }), 'cad').effectivePrompt)
+      .toBe('query fallback');
+  });
+
+  it('compiles fallback schemas for every layer and emits the empty-argument wire marker', () => {
+    for (const layer of ['cae', 'cam', 'erp', 'cad'] as const) {
+      const packet = compileQwenDispatchPacket({
+        protocol: 'simpletool-wire',
+        layer,
+        fnId: `unknown-tool-${layer}`,
+        projectId: 'project-test',
+        args: {},
+        context: baseContext,
+        demand: 'fallback schema',
+      });
+      expect(packet.axis).toBe(layer);
+      expect(packet.wirePayload).toContain('|none|');
+    }
+  });
+
+  it('selects the Blisk path for a quiet titanium project match and handles a missing Blisk preset', () => {
+    const projects = listHarnessDynamicProjects();
+    const aeroOnly = projects.filter((project) => project.id === 'preset-aero-titanium');
+    const quietTitanium = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'titanium',
+      projects: aeroOnly,
+      context: baseContext,
+    });
+    expect(quietTitanium.reply).toContain('Blisk');
+    expect(quietTitanium.actionsToApply).toContainEqual(
+      expect.objectContaining({ type: 'switch-project', presetId: 'preset-aero-titanium' }),
+    );
+
+    const noPreset = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'UGEE1000BR rotor de etanol',
+      projects: [],
+      context: baseContext,
+    });
+    expect(noPreset.reply).toContain('Blisk');
+    expect(noPreset.actionsToApply).not.toContainEqual(
+      expect.objectContaining({ type: 'switch-project' }),
+    );
+  });
+
+  it('selects the build-part schema for an explicit generic CAD build request', () => {
+    const result = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'desenhar uma peça CAD flange',
+      projects: listHarnessDynamicProjects(),
+      context: baseContext,
+    });
+    expect(result.trajectory[1]?.toolName).toBe('cad_build_part');
+  });
+
   it('switches to the target axis when an integrated tool belongs to another layer', () => {
     const result = executeQwenSimpleToolHarness({
       layer: 'cam',
