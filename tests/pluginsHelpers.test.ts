@@ -208,7 +208,8 @@ describe('plugin catalog and manifest helpers', () => {
       expect(thirdParty.plugin.description).toBe('Plugin importado via manifesto JSON.');
       expect(thirdParty.plugin.runtimeConfig?.executionMode).toBe('local');
     }
-\n    const versioned = parsePluginManifestJson(
+
+    const versioned = parsePluginManifestJson(
       JSON.stringify({
         name: 'Versão customizada',
         code: 'return true;',
