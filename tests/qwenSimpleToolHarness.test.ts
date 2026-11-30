@@ -511,5 +511,29 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
       context: baseContext,
     });
     expect(chatRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'public-chat' });
+
+    const pluginsRes = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'abrir plugins sdk',
+      projects,
+      context: baseContext,
+    });
+    expect(pluginsRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'plugins' });
+
+    const mediaNaturalRes = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'abrir media studio',
+      projects,
+      context: baseContext,
+    });
+    expect(mediaNaturalRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'media-studio' });
+
+    const mcpRes = executeQwenSimpleToolHarness({
+      layer: 'cam',
+      prompt: 'abrir ferramentas mcp',
+      projects,
+      context: baseContext,
+    });
+    expect(mcpRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'mcp' });
   });
 });
