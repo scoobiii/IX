@@ -191,8 +191,8 @@ describe('plugin catalog and manifest helpers', () => {
       expect(imported.plugin.enabled).toBe(true);
       expect(imported.plugin.runtimeConfig).toMatchObject({
         executionMode: 'local',
-        endpointUrl: 'http://127.0.0.1:8080/v1',
-        modelOrTarget: 'qwen2.5-0.5b-instruct',
+        endpointUrl: 'sandbox://nurbs-kernel',
+        modelOrTarget: 'cox-de-boor-local',
         serverEnvVar: '',
         useGpu: false,
       });
