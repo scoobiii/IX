@@ -540,7 +540,7 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     const aeroOnly = projects.filter((project) => project.id === 'preset-aero-titanium');
     const quietTitanium = executeQwenSimpleToolHarness({
       layer: 'cad',
-      prompt: 'titanium',
+      prompt: 'aero',
       projects: aeroOnly,
       context: baseContext,
     });
