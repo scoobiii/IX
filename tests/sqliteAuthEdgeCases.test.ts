@@ -30,6 +30,20 @@ describe('SQLite password migration and configuration edge cases', () => {
     }
   });
 
+  it('adds password_salt when opening a database created with the legacy users schema', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-db-legacy-schema-'));
+    const dbPath = path.join(tempDir, 'legacy-schema.sqlite');
+    const legacyStore = new ParametrixSqliteStore(dbPath);
+    legacyStore.db.exec('ALTER TABLE users DROP COLUMN password_salt');
+    legacyStore.db.close();
+
+    const migratedStore = new ParametrixSqliteStore(dbPath);
+    const columns = migratedStore.db.prepare('PRAGMA table_info(users)').all() as { name: string }[];
+    expect(columns.some((column) => column.name === 'password_salt')).toBe(true);
+    migratedStore.db.close();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
   it('uses PARAMETRIX_DB_PATH when no constructor path is supplied', () => {
     previousDbPath = process.env[ENV_KEY];
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-db-env-'));
@@ -70,6 +84,54 @@ describe('SQLite password migration and configuration edge cases', () => {
         "SELECT id FROM users WHERE email LIKE '%@ix.local'",
       ).all();
       expect(demoAccounts).toHaveLength(0);
+      reopened.db.close();
+    } finally {
+      keys.forEach((key) => {
+        const value = previous[key];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rolls back all demo accounts when a later insert fails inside the seed transaction', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-demo-seed-rollback-'));
+    const dbPath = path.join(tempDir, 'rollback.sqlite');
+    const keys = [
+      'IX_DEMO_USERS_ENABLED',
+      'IX_DEMO_CLIENT_PASSWORD',
+      'IX_DEMO_CAM_PASSWORD',
+      'IX_DEMO_LOGISTICS_PASSWORD',
+      'IX_DEMO_SUPPLIER_PASSWORD',
+      'IX_DEMO_COMPUTE_PASSWORD',
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      const initial = new ParametrixSqliteStore(dbPath);
+      initial.db.exec(`
+        CREATE TRIGGER fail_cam_demo_user
+        BEFORE INSERT ON users
+        WHEN NEW.email = 'cam@ix.local'
+        BEGIN
+          SELECT RAISE(ABORT, 'forced seed failure');
+        END;
+      `);
+      initial.db.close();
+
+      process.env.IX_DEMO_USERS_ENABLED = 'true';
+      keys.slice(1).forEach((key, index) => {
+        process.env[key] = `Atomic-Demo-Password-${index}-2026!`;
+      });
+      expect(() => new ParametrixSqliteStore(dbPath)).toThrow('forced seed failure');
+
+      delete process.env.IX_DEMO_USERS_ENABLED;
+      const reopened = new ParametrixSqliteStore(dbPath);
+      const partialAccounts = reopened.db.prepare(
+        "SELECT id FROM users WHERE email IN ('cliente@ix.local', 'cam@ix.local')",
+      ).all();
+      expect(partialAccounts).toHaveLength(0);
+      reopened.db.exec('DROP TRIGGER fail_cam_demo_user');
       reopened.db.close();
     } finally {
       keys.forEach((key) => {
