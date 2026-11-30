@@ -122,6 +122,13 @@ describe('plugin catalog, manifest and persistence contracts', () => {
     if (result.ok) expect(result.plugin.id).toBe('plugin-foo-1');
   });
 
+  it('uses execution-mode-specific environment defaults when no override is supplied', () => {
+    const local = createCustomPlugin({ name: 'Local Fallback', executionMode: 'local' });
+    const gemini = createCustomPlugin({ name: 'Gemini Fallback', executionMode: 'gemini-native' });
+    expect(local.ok && local.plugin.runtimeConfig?.serverEnvVar).toBe('');
+    expect(gemini.ok && gemini.plugin.runtimeConfig?.serverEnvVar).toBe('GEMINI_API_KEY');
+  });
+
   it('parses manifests and rejects malformed JSON, non-object values and missing required fields', () => {
     expect(parsePluginManifestJson('{')).toMatchObject({
       ok: false,
@@ -136,6 +143,10 @@ describe('plugin catalog, manifest and persistence contracts', () => {
       error: expect.stringContaining('objeto JSON'),
     });
     expect(parsePluginManifestJson(JSON.stringify({ name: 'x', code: ' ' }))).toMatchObject({
+      ok: false,
+      error: expect.stringContaining('incompleto'),
+    });
+    expect(parsePluginManifestJson(JSON.stringify({ name: 42, code: 42 }))).toMatchObject({
       ok: false,
       error: expect.stringContaining('incompleto'),
     });
