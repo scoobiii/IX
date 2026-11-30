@@ -102,5 +102,5 @@ A stage is complete only when its persistence, authorization, API, tests, and ev
 
 - Existing themed public chat and WebRTC room presence are present.
 - The current message schema is room-oriented and does not yet provide private conversation membership, NX1/NXN persistence, external-agent credentials, or complete tool-event correlation.
-- A server-side identity-hardening patch is in progress on PR #4. It binds chat/RTC senders to the verified session and persisted account instead of trusting client-supplied agent/role/name fields.
+- PR #4 now binds HTTP/WebSocket chat senders and RTC participants to the verified session and persisted account instead of trusting client-supplied agent/role/name fields. Automated validation of the latest branch head is still pending.
 - NX1/NXN and support-agent orchestration are **not yet implemented**.
