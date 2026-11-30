@@ -533,6 +533,12 @@ describe('scoobiiiVuc kernel', () => {
       100
     );
     expect(unknownOp.removedVolumeCm3).toBe(0);
+
+    const bliskSlot = computeFeatureVolumeAndKt([ops[0]], 160, {
+      turbineArchitecture: 'blisk-lpbf',
+    });
+    expect(bliskSlot.removedVolumeCm3).toBe(0);
+    expect(bliskSlot.combinedKt).toBe(1);
   });
 
   it('generates passing and failing SCOOBIII/VUC proofs and formats Markdown certificates', () => {
