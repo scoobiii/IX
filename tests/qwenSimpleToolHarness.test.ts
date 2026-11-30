@@ -450,4 +450,232 @@ describe('Qwen 0.5B + SimpleTool Harness Kernel', () => {
     });
     expect(chatRes.actionsToApply).toContainEqual({ type: 'open-axis-tool', tool: 'public-chat' });
   });
+
+  it('covers JSON demand aliases, field fallbacks, invalid values, and natural-text recovery', () => {
+    expect(parseHarnessDemandInput('  comando livre  ', 'cam')).toEqual({
+      demandMode: 'text',
+      effectiveLayer: 'cam',
+      effectivePrompt: 'comando livre',
+    });
+    expect(parseHarnessDemandInput('{broken}', 'erp')).toMatchObject({
+      demandMode: 'text',
+      effectiveLayer: 'erp',
+    });
+
+    const aliases = parseHarnessDemandInput(
+      JSON.stringify({
+        axis: 'desconhecido',
+        layer: 'Robotica',
+        projectId: '  projeto-1  ',
+        tool: '  executar_fea  ',
+        prompt: '  analisar estrutura  ',
+        args: { text: 'ok', count: 3, enabled: false, nested: { ignored: true }, empty: null },
+        axisTool: 'mcp',
+        protocol: 'simpletool-wire',
+      }),
+      'cad'
+    );
+    expect(aliases).toMatchObject({
+      demandMode: 'json',
+      effectiveLayer: 'cam',
+      explicitProjectId: 'projeto-1',
+      explicitFn: 'executar_fea',
+      effectivePrompt: 'analisar estrutura',
+      explicitArgs: { text: 'ok', count: 3, enabled: false },
+      explicitAxisTool: 'mcp',
+      preferredProtocol: 'simpletool-wire',
+    });
+
+    const commandFallback = parseHarnessDemandInput(
+      JSON.stringify({ layer: 'library', cmd: '  comando cmd  ' }),
+      'erp'
+    );
+    expect(commandFallback.effectiveLayer).toBe('cad');
+    expect(commandFallback.effectivePrompt).toBe('comando cmd');
+
+    const queryFallback = parseHarnessDemandInput(
+      JSON.stringify({ layer: 'public-chat', query: 'consulta' }),
+      'cad'
+    );
+    expect(queryFallback.effectiveLayer).toBe('erp');
+    expect(queryFallback.effectivePrompt).toBe('consulta');
+
+    const synthesized = parseHarnessDemandInput(
+      JSON.stringify({
+        fn: '  run_tool  ',
+        projectId: 'project-x',
+        axisTool: 'files',
+        args: { a: 1, b: false, c: 'text', d: ['ignored'] },
+        protocol: 'unsupported',
+      }),
+      'cae'
+    );
+    expect(synthesized.effectivePrompt).toContain('run_tool');
+    expect(synthesized.effectivePrompt).toContain('project-x');
+    expect(synthesized.effectivePrompt).toContain('files');
+    expect(synthesized.explicitArgs).toEqual({ a: 1, b: false, c: 'text' });
+    expect(synthesized.preferredProtocol).toBeUndefined();
+
+    const emptyArgs = parseHarnessDemandInput(JSON.stringify({ args: {} }), 'cad');
+    expect(emptyArgs.explicitArgs).toEqual({});
+    expect(emptyArgs.effectivePrompt).toBe('{}');
+
+    const arrayArgs = parseHarnessDemandInput(
+      JSON.stringify({ fn: 'tool', args: ['not', 'an', 'object'] }),
+      'cad'
+    );
+    expect(arrayArgs.explicitArgs).toBeUndefined();
+    expect(arrayArgs.effectivePrompt).toBe('tool');
+
+    const invalidTypes = parseHarnessDemandInput(
+      JSON.stringify({
+        axis: 42,
+        layer: false,
+        projectId: '   ',
+        fn: 7,
+        tool: 'fallback-tool',
+        demand: 7,
+        prompt: 8,
+        cmd: 9,
+        query: 'query-text',
+        axisTool: 4,
+        protocol: 'invalid',
+      }),
+      'cam'
+    );
+    expect(invalidTypes).toMatchObject({
+      effectiveLayer: 'cam',
+      explicitProjectId: undefined,
+      explicitFn: 'fallback-tool',
+      explicitAxisTool: undefined,
+      preferredProtocol: undefined,
+      effectivePrompt: 'query-text',
+    });
+
+    const emptyFnWins = parseHarnessDemandInput(
+      JSON.stringify({ fn: '  ', tool: 'ignored-tool', projectId: ' ' }),
+      'cad'
+    );
+    expect(emptyFnWins.explicitFn).toBe('');
+    expect(emptyFnWins.effectivePrompt).toBe(JSON.stringify({ fn: '  ', tool: 'ignored-tool', projectId: ' ' }));
+  });
+
+  it('covers dispatch schema fallbacks, empty arguments, truncation, and wire sanitization', () => {
+    const args = {
+      first: 'x'.repeat(60),
+      second: 'a|b;c\nd',
+      third: true,
+      fourth: 4,
+      fifth: 'five',
+      sixth: 'six',
+      ignored: 'seventh',
+    };
+    const packet = compileQwenDispatchPacket({
+      protocol: 'simpletool-wire',
+      layer: 'cae',
+      fnId: 'unknown-tool-id',
+      projectId: 'project-x',
+      args,
+      context: { ...baseContext, safetyFactor: undefined },
+      demand: '  validar\nCAD | CAE  ',
+    });
+    expect(packet.wirePayload).toContain('first=' + 'x'.repeat(48));
+    expect(packet.wirePayload).toContain('second=a_b_c_d');
+    expect(packet.wirePayload).not.toContain('ignored=');
+    expect(packet.wirePayload).toContain('sf=2.4');
+    expect(packet.wirePayload).toContain('q=validar CAD   CAE');
+
+    const empty = compileQwenDispatchPacket({
+      protocol: 'compact-json',
+      layer: 'erp',
+      fnId: 'unknown-tool-id',
+      projectId: 'project-empty',
+      args: {},
+      context: { ...baseContext, safetyFactor: undefined },
+      demand: '  ',
+    });
+    expect(empty.wirePayload).toContain('|none|');
+    expect(JSON.parse(empty.compactJson).c.sf).toBe(2.4);
+
+    const camFallback = compileQwenDispatchPacket({
+      protocol: 'simpletool-wire',
+      layer: 'cam',
+      fnId: 'unknown-tool-id',
+      projectId: 'project-cam',
+      args: { value: 1 },
+      context: baseContext,
+      demand: 'cam',
+    });
+    expect(camFallback.fnId).toBe('unknown-tool-id');
+    expect(camFallback.axis).toBe('cam');
+  });
+
+  it('covers remaining axis tools and routes cross-layer tools to their owning tab', () => {
+    const projects = listHarnessDynamicProjects();
+    const cases = [
+      { prompt: 'abrir gerenciador de arquivos cad', tool: 'files', layer: 'cad' as const },
+      { prompt: 'abrir plugins sdk javascript', tool: 'plugins', layer: 'cad' as const },
+      { prompt: 'abrir ferramentas mcp', tool: 'mcp', layer: 'cae' as const },
+    ];
+    for (const c of cases) {
+      const result = executeQwenSimpleToolHarness({
+        layer: c.layer === 'cae' ? 'cae' : 'cad',
+        prompt: c.prompt,
+        projects,
+        context: baseContext,
+      });
+      expect(result.actionsToApply).toContainEqual({
+        type: 'open-axis-tool',
+        tool: c.tool,
+      });
+    }
+
+    const crossLayer = executeQwenSimpleToolHarness({
+      layer: 'cae',
+      prompt: 'abrir arquivos cad',
+      projects,
+      context: baseContext,
+    });
+    expect(crossLayer.actionsToApply).toContainEqual({
+      type: 'switch-layer',
+      layer: 'cad',
+      targetTab: 'viewport',
+    });
+
+    const noFrostbiteAction = executeQwenSimpleToolHarness({
+      layer: 'cae',
+      prompt: 'frostbite 1mw',
+      projects,
+      context: baseContext,
+    });
+    expect(noFrostbiteAction.actionsToApply.some((a) => a.type === 'open-axis-tool')).toBe(false);
+  });
+
+  it('routes the monolithic blisk request and preserves the fir-tree prohibition notice', () => {
+    const projects = listHarnessDynamicProjects();
+    const result = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'gerar rotor UGEE1000BR sem fir-tree',
+      projects,
+      context: baseContext,
+    });
+    expect(result.trajectory.some((step) => step.toolName === 'cad.boolean_fuse_blisk')).toBe(true);
+    expect(result.reply).toContain('fir-tree desativado');
+    expect(result.actionsToApply).toContainEqual({
+      type: 'switch-layer',
+      layer: 'cad',
+      targetTab: 'viewport',
+    });
+
+    const noProject = executeQwenSimpleToolHarness({
+      layer: 'cad',
+      prompt: 'gerar rotor UGEE1000BR',
+      projects: [],
+      context: baseContext,
+    });
+    expect(noProject.trajectory.some((step) => step.toolName === 'cad.boolean_fuse_blisk')).toBe(true);
+    expect(noProject.actionsToApply.some((a) => a.type === 'switch-project')).toBe(false);
+  });
+
+
 });

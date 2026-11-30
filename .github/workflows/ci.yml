@@ -24,6 +24,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 24.12.0
         uses: actions/setup-node@v4
@@ -53,12 +55,15 @@ jobs:
         run: npm test -- --run --coverage --coverage.thresholds.lines=100 --coverage.thresholds.functions=100 --coverage.thresholds.branches=100 --coverage.thresholds.statements=100
 
       - name: CAD / IPT / STEP / LLM Briefing Audit Suite (26/26)
+        if: ${{ !cancelled() }}
         run: npm run audit:cad
 
       - name: Production Bundle Build
+        if: ${{ !cancelled() }}
         run: npm run build
 
       - name: Generate Formal VUC Proof (SHA-256 + Ed25519)
+        if: ${{ !cancelled() }}
         run: npm run vuc:proof
 
       - name: Upload Coverage Artifact
@@ -69,13 +74,16 @@ jobs:
           path: coverage/
 
       - name: Upload Formal VUC Proof Artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: vuc-formal-proof
           path: proof/vuc-latest.json
+          if-no-files-found: warn
 
   k6-contract:
     name: MCP / REST / WebSocket k6 Contract
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs: ci-gate
