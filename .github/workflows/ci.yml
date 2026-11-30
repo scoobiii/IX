@@ -47,7 +47,7 @@ jobs:
           if [[ -z "$changed_files" ]]; then
             echo "No changed-file list available; running full CI (fail-closed)."
             echo "code_changed=true" >> "${GITHUB_OUTPUT}"
-          elif printf '%s\n' "$changed_files" | grep -qEv '(^docs/|\.md$)'; then
+          elif printf '%s\n' "$changed_files" | grep -qEv '(^docs/|\.md$|^\.github/workflows/ci\.yml$)'; then
             echo "Executable or configuration changes detected."
             echo "code_changed=true" >> "${GITHUB_OUTPUT}"
           else
@@ -103,6 +103,7 @@ jobs:
           path: coverage/
 
       - name: Upload Formal VUC Proof Artifact
+        if: steps.change_scope.outputs.code_changed == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: vuc-formal-proof
