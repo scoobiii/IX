@@ -70,7 +70,12 @@ export class ParametrixSqliteStore {
     this.db = new DatabaseSync(resolved);
     this.initSchema();
     this.seedIfEmpty();
-    this.seedDefaultUsers();
+    try {
+      this.seedDefaultUsers();
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
   }
 
   private initSchema(): void {
@@ -657,23 +662,34 @@ export class ParametrixSqliteStore {
       { email: 'compute@ix.local', displayName: 'Nó Computacional IX', role: 'compute_node', passwordEnv: 'IX_DEMO_COMPUTE_PASSWORD' },
     ];
 
-    for (const account of defaults) {
-      const exists = this.db.prepare('SELECT id FROM users WHERE email = ?').get(account.email);
-      if (exists) continue;
+    const configuredAccounts = defaults.map((account) => {
       const password = process.env[account.passwordEnv];
       if (!password || password.length < 12) {
         throw new Error(
           `Seed de usuários IX habilitado, mas ${account.passwordEnv} não foi definido com pelo menos 12 caracteres.`
         );
       }
-      this.loginOrRegister({
-        email: account.email,
-        displayName: account.displayName,
-        provider: 'proprietary',
-        role: account.role,
-        password,
-        offlineMode: true,
-      });
+      return { ...account, password };
+    });
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const account of configuredAccounts) {
+        const exists = this.db.prepare('SELECT id FROM users WHERE email = ?').get(account.email);
+        if (exists) continue;
+        this.loginOrRegister({
+          email: account.email,
+          displayName: account.displayName,
+          provider: 'proprietary',
+          role: account.role,
+          password: account.password,
+          offlineMode: true,
+        });
+      }
+      this.db.exec('COMMIT');
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
     }
   }
 
