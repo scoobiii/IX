@@ -91,6 +91,42 @@ describe('plugin catalog and manifest helpers', () => {
     }
   });
 
+
+  it('uses mode-specific defaults when the selected template has no runtime configuration', () => {
+    const gemini = createCustomPlugin({
+      name: 'Gemini sem template',
+      category: 'BIM',
+      executionMode: 'gemini-native',
+    });
+    expect(gemini.ok).toBe(true);
+    if (gemini.ok) {
+      expect(gemini.plugin.runtimeConfig).toMatchObject({
+        provider: 'gemini-native',
+        executionMode: 'gemini-native',
+        endpointUrl: '/api/harness/run',
+        modelOrTarget: 'gemini-4-hydrogen',
+        serverEnvVar: 'GEMINI_API_KEY',
+        useGpu: false,
+      });
+    }
+
+    const serverApi = createCustomPlugin({
+      name: 'API sem template',
+      category: 'BIM',
+      executionMode: 'server-api',
+    });
+    expect(serverApi.ok).toBe(true);
+    if (serverApi.ok) {
+      expect(serverApi.plugin.runtimeConfig).toMatchObject({
+        provider: 'custom-api',
+        executionMode: 'server-api',
+        endpointUrl: '/api/harness/run',
+        modelOrTarget: 'qwen2.5-0.5b-instruct',
+        serverEnvVar: 'CUSTOM_LLM_API_KEY',
+      });
+    }
+  });
+
   it('rejects short names and empty custom code', () => {
     expect(createCustomPlugin({ name: ' x ' })).toMatchObject({
       ok: false,
@@ -149,7 +185,7 @@ describe('plugin catalog and manifest helpers', () => {
     if (imported.ok) {
       expect(imported.plugin.name).toBe('Plugin Importado');
       expect(imported.plugin.category).toBe('Geometria');
-      expect(imported.plugin.author).toBe('Terceiro');
+      expect(imported.plugin.author).toBe('Desenvolvedor Local');
       expect(imported.plugin.description).toBe('Plugin importado via manifesto JSON.');
       expect(imported.plugin.version).toBe('1.0.0');
       expect(imported.plugin.enabled).toBe(true);
@@ -162,7 +198,17 @@ describe('plugin catalog and manifest helpers', () => {
       });
     }
 
-    const versioned = parsePluginManifestJson(
+
+    const thirdParty = parsePluginManifestJson(
+      JSON.stringify({ name: 'Plugin terceiro', code: 'return true;', author: 7 })
+    );
+    expect(thirdParty.ok).toBe(true);
+    if (thirdParty.ok) {
+      expect(thirdParty.plugin.author).toBe('Terceiro');
+      expect(thirdParty.plugin.description).toBe('Plugin importado via manifesto JSON.');
+      expect(thirdParty.plugin.runtimeConfig?.executionMode).toBe('local');
+    }
+\n    const versioned = parsePluginManifestJson(
       JSON.stringify({
         name: 'Versão customizada',
         code: 'return true;',
@@ -204,7 +250,7 @@ describe('plugin persistence', () => {
     ).toBe(ALL_INITIAL_PLUGINS);
     expect(
       loadPersistedPlugins(
-        memoryStorage({ [PLUGINS_STORAGE_KEY]: JSON.stringify([null, 3, { id: 4 }]) })
+        memoryStorage({ [PLUGINS_STORAGE_KEY]: JSON.stringify([null, 3, { id: 4 }, { id: 'x' }, { id: 'y', name: 'sem código' }]) })
       )
     ).toBe(ALL_INITIAL_PLUGINS);
   });
