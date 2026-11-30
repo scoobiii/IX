@@ -1986,15 +1986,12 @@ ${ragBlock}`;
           broadcastWs('chat:message', saved);
         } else if (msg.type === 'rtc:join' && msg.payload) {
           const identity = resolveSocketIdentity();
-          const userId = identity?.id ?? '';
-          const email = identity?.email;
-          const allowed = Boolean(identity) && isRegisteredEcosystemUser({
-            userId,
-            email,
+          if (!identity || !isRegisteredEcosystemUser({
+            userId: identity.id,
+            email: identity.email,
             isAgent: false,
             dbRegistered: true,
-          });
-          if (!allowed) {
+          })) {
             if (socket.readyState === WebSocket.OPEN) {
               socket.send(
                 JSON.stringify({
@@ -2016,9 +2013,9 @@ ${ragBlock}`;
             wsClientId,
             socket,
             room,
-            userId,
-            displayName: identity!.displayName,
-            role: identity!.role,
+            userId: identity.id,
+            displayName: identity.displayName,
+            role: identity.role,
             audioEnabled: Boolean(msg.payload.audioEnabled),
             videoEnabled: Boolean(msg.payload.videoEnabled),
             screenEnabled: Boolean(msg.payload.screenEnabled),
