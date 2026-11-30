@@ -136,11 +136,11 @@ describe('plugin catalog, manifest and persistence contracts', () => {
     const baseId = `plugin-foo-${Date.now().toString(36).slice(-4)}`;
     const result = createCustomPlugin({
       name: 'Fóo',
-      existingIds: [baseId],
+      existingIds: [baseId, `${baseId}-1`],
       customCode: 'return true;',
     });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.plugin.id).toBe('plugin-foo-1');
+    if (result.ok) expect(result.plugin.id).toBe('plugin-foo-2');
   });
 
   it('uses execution-mode-specific environment defaults when no override is supplied', () => {
