@@ -83,9 +83,16 @@ describe('plugin catalog, manifest and persistence contracts', () => {
   });
 
   it('uses the custom ID namespace when the display name has no slug characters', () => {
-    const result = createCustomPlugin({ name: '!!', customCode: 'return true;' });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-30T12:00:00.000Z'));
+    const initialId = `plugin-custom-${Date.now().toString(36).slice(-4)}`;
+    const result = createCustomPlugin({
+      name: '!!',
+      existingIds: [initialId],
+      customCode: 'return true;',
+    });
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.plugin.id).toMatch(/^plugin-custom-/);
+    if (result.ok) expect(result.plugin.id).toBe('plugin-custom-1');
   });
 
   it('supports explicit runtime overrides and preserves intentionally empty environment variable names', () => {
