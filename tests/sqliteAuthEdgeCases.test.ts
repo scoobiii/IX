@@ -43,6 +43,45 @@ describe('SQLite password migration and configuration edge cases', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
+  it('validates every demo credential before atomically creating any account', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-demo-seed-atomic-'));
+    const dbPath = path.join(tempDir, 'atomic.sqlite');
+    const keys = [
+      'IX_DEMO_USERS_ENABLED',
+      'IX_DEMO_CLIENT_PASSWORD',
+      'IX_DEMO_CAM_PASSWORD',
+      'IX_DEMO_LOGISTICS_PASSWORD',
+      'IX_DEMO_SUPPLIER_PASSWORD',
+      'IX_DEMO_COMPUTE_PASSWORD',
+    ] as const;
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    try {
+      process.env.IX_DEMO_USERS_ENABLED = 'true';
+      keys.slice(1, -1).forEach((key, index) => {
+        process.env[key] = `Demo-Password-For-Role-${index}-2026!`;
+      });
+      delete process.env.IX_DEMO_COMPUTE_PASSWORD;
+
+      expect(() => new ParametrixSqliteStore(dbPath))
+        .toThrow('IX_DEMO_COMPUTE_PASSWORD');
+
+      delete process.env.IX_DEMO_USERS_ENABLED;
+      const reopened = new ParametrixSqliteStore(dbPath);
+      const demoAccounts = reopened.db.prepare(
+        "SELECT id FROM users WHERE email LIKE '%@ix.local'",
+      ).all();
+      expect(demoAccounts).toHaveLength(0);
+      reopened.db.close();
+    } finally {
+      keys.forEach((key) => {
+        const value = previous[key];
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      });
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it('upgrades a valid legacy password hash to a unique random salt at login', () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ix-legacy-password-'));
     const dbPath = path.join(tempDir, 'legacy.sqlite');
